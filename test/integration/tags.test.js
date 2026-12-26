@@ -1,13 +1,14 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const path = require("path");
-const fixtures = require("./fixtures/symbols.json");
+const fixtures = require("../../spec/fixtures/symbols.json");
 
 describe("language-kotlin buffer symbol queries", () => {
   let grammars;
   let editor;
 
   beforeEach(async () => {
-    jasmine.useRealClock();
-    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, ".."));
+    const pack = await lumine.packages.activatePackage(path.resolve(__dirname, "../.."));
     grammars = pack.grammars;
   });
 
@@ -15,21 +16,21 @@ describe("language-kotlin buffer symbol queries", () => {
 
   async function captures(scopeName, text) {
     const grammar = grammars.find((candidate) => candidate.scopeName === scopeName);
-    expect(grammar).toBeDefined();
+    assert.notEqual(grammar, undefined);
     editor = await lumine.workspace.open();
     editor.setGrammar(grammar);
     editor.setText(text);
-    expect(editor.getPath()).toBeUndefined();
-    expect(await editor.whenGrammarSettled()).toBe(true);
+    assert.equal(editor.getPath(), undefined);
+    assert.equal(await editor.whenGrammarSettled(), true);
     const groups = await editor.getGrammarQueryCaptureGroups("tagsQuery");
     if (fixtures[scopeName]?.noSymbols) {
-      expect(editor.hasGrammarQuery("tagsQuery")).toBe(false);
-      expect(groups).toEqual([]);
+      assert.equal(editor.hasGrammarQuery("tagsQuery"), false);
+      assert.deepEqual(groups, []);
       return [];
     }
     const scopes = fixtures[scopeName]?.injectedScopes ?? [scopeName];
     const matching = groups.filter(({ grammar }) => scopes.includes(grammar.scopeName));
-    expect(matching.length).toBe(scopes.length);
+    assert.equal(matching.length, scopes.length);
     return matching.flatMap(({ captures }) => captures);
   }
 
@@ -51,14 +52,12 @@ describe("language-kotlin buffer symbol queries", () => {
         ({ capture, definition }) =>
           definition || capture.setProperties?.["symbol.tag"] === symbol.tag,
       );
-    expect(candidates.length).toBeGreaterThan(0, `${symbol.name} (${symbol.tag})`);
+    assert.ok(candidates.length > 0, `${symbol.name} (${symbol.tag})`);
     for (const { capture, definition } of candidates) {
-      expect(capture.node.range.isEmpty()).toBe(false);
+      assert.equal(capture.node.range.isEmpty(), false);
       if (definition) {
-        expect(definition.node.range.isEmpty()).toBe(false);
-        expect(definition.node.startPosition.row).toBeLessThanOrEqual(
-          capture.node.startPosition.row,
-        );
+        assert.equal(definition.node.range.isEmpty(), false);
+        assert.ok(definition.node.startPosition.row <= capture.node.startPosition.row);
       }
     }
   }
@@ -70,7 +69,7 @@ describe("language-kotlin buffer symbol queries", () => {
       const names = result
         .filter((capture) => capture.name === "name")
         .map(({ node }) => node.text);
-      for (const absent of fixture.absent ?? []) expect(names).not.toContain(absent);
+      for (const absent of fixture.absent ?? []) assert.ok(!names.includes(absent));
     });
 
     if (fixture.noSymbols) continue;
@@ -85,7 +84,7 @@ describe("language-kotlin buffer symbol queries", () => {
       const before = { ...original.node.startPosition };
       const renamed = `${symbol.name}Updated`;
       editor.setText(`\n${fixture.text.split(symbol.name).join(renamed)}`);
-      expect(await editor.whenGrammarSettled()).toBe(true);
+      assert.equal(await editor.whenGrammarSettled(), true);
       const groups = await editor.getGrammarQueryCaptureGroups("tagsQuery");
       const scopes = fixture.injectedScopes ?? [scopeName];
       const current = groups
@@ -101,14 +100,15 @@ describe("language-kotlin buffer symbol queries", () => {
         (capture) =>
           capture.name === "name" && capture.node.text === (renamedSymbol.captureText ?? renamed),
       );
-      expect(next.node.startPosition.row).toBe(before.row + 1);
-      expect(next.node.startPosition.column).toBe(before.column);
-      expect(
+      assert.equal(next.node.startPosition.row, before.row + 1);
+      assert.equal(next.node.startPosition.column, before.column);
+      assert.equal(
         current.some(
           (capture) =>
             capture.name === "name" && capture.node.text === (symbol.captureText ?? symbol.name),
         ),
-      ).toBe(false);
+        false,
+      );
     });
   }
 });

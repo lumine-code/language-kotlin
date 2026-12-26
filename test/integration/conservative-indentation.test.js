@@ -1,8 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("kotlin conservative indentation", () => {
   let editor;
   beforeEach(async () => {
     editor = null;
-    jasmine.useRealClock();
+
     await lumine.packages.activatePackage("language-kotlin");
   });
   afterEach(() => editor?.destroy());
@@ -13,46 +15,46 @@ describe("kotlin conservative indentation", () => {
     }
     editor.update({ autoIndent: true, tabLength: 2, softTabs: true });
     editor.setText(text);
-    expect(await editor.whenGrammarSettled()).toBe(true);
+    assert.equal(await editor.whenGrammarSettled(), true);
   }
   describe("kt", () => {
     it("indents Enter inside a block", async () => {
       await start("indentation.kt", "fun main() {\n}");
       editor.setCursorBufferPosition([0, Infinity]);
       await editor.insertNewline();
-      expect(editor.lineTextForBufferRow(1)).toBe("  ");
+      assert.equal(editor.lineTextForBufferRow(1), "  ");
     });
     it("dedents a typed closing brace", async () => {
       await start("indentation.kt", "fun main() {\n  run()\n  ");
       editor.setCursorBufferPosition([2, Infinity]);
       await editor.insertText("}", { autoIndent: true, autoDecreaseIndent: true });
       await editor.whenGrammarSettled();
-      expect(editor.lineTextForBufferRow(2)).toBe("}");
+      assert.equal(editor.lineTextForBufferRow(2), "}");
     });
     it("reindents a body and its closing delimiter once", async () => {
       await start("indentation.kt", "fun main() {\nrun()\n}");
       await editor.autoIndentBufferRows(0, 2);
-      expect(editor.getText()).toBe("fun main() {\n  run()\n}");
+      assert.equal(editor.getText(), "fun main() {\n  run()\n}");
     });
     it("does not add indent after a complete one-line block or delimiters in a comment", async () => {
       for (const text of ["fun main() { run() }", "// { [ ("]) {
         await start("indentation.kt", text);
         editor.moveToEndOfLine();
         await editor.insertNewline();
-        expect(editor.lineTextForBufferRow(1)).toBe("");
+        assert.equal(editor.lineTextForBufferRow(1), "");
       }
     });
     it("preserves multiline literal whitespace during reindent", async () => {
       const source = 'val value = """first\n      { [ (\n  last"""';
       await start("indentation.kt", source);
       await editor.autoIndentBufferRows(0, editor.getLastBufferRow());
-      expect(editor.getText()).toBe(source);
+      assert.equal(editor.getText(), source);
     });
     it("preserves multiline comment interiors during reindent", async () => {
       const source = "/* first\n      { [ (\n  last */";
       await start("indentation.kt", source);
       await editor.autoIndentBufferRows(0, editor.getLastBufferRow());
-      expect(editor.getText()).toBe(source);
+      assert.equal(editor.getText(), source);
     });
   });
 
@@ -60,7 +62,7 @@ describe("kotlin conservative indentation", () => {
     await start("declaration.kt", "fun value() =");
     editor.setCursorBufferPosition([0, Infinity]);
     await editor.insertNewline();
-    expect(editor.lineTextForBufferRow(1)).toBe("");
+    assert.equal(editor.lineTextForBufferRow(1), "");
   });
 
   it("keeps quoted recovery punctuation from indenting the next row", async () => {
@@ -75,7 +77,7 @@ describe("kotlin conservative indentation", () => {
       await start("recovery.kt", source);
       editor.setCursorBufferPosition([0, Infinity]);
       await editor.insertNewline();
-      expect(editor.lineTextForBufferRow(1)).withContext(source).toBe("");
+      assert.equal(editor.lineTextForBufferRow(1), "", source);
     }
   });
 
@@ -83,7 +85,7 @@ describe("kotlin conservative indentation", () => {
     await start("recovery.kt", 'fun main() {\n  val value = "{');
     editor.setCursorBufferPosition([1, Infinity]);
     await editor.insertNewline();
-    expect(editor.lineTextForBufferRow(2)).toBe("  ");
+    assert.equal(editor.lineTextForBufferRow(2), "  ");
   });
 
   it("retains indentation for real incomplete containers and interpolation", async () => {
@@ -96,7 +98,7 @@ describe("kotlin conservative indentation", () => {
       await start("recovery.kt", source);
       editor.setCursorBufferPosition([0, Infinity]);
       await editor.insertNewline();
-      expect(editor.indentationForBufferRow(1)).withContext(source).toBe(1);
+      assert.equal(editor.indentationForBufferRow(1), 1, source);
     }
   });
 
@@ -104,12 +106,12 @@ describe("kotlin conservative indentation", () => {
     const source = 'val value = """{\n      payload';
     await start("recovery.kt", source);
     await editor.autoIndentBufferRows(1, 1);
-    expect(editor.getText()).toBe(source);
+    assert.equal(editor.getText(), source);
   });
 
   it("reindents a real body after a complete triple-quoted literal", async () => {
     await start("complete.kt", 'val value = """done""" + run {\nwork()\n}');
     await editor.autoIndentBufferRows(1, 2);
-    expect(editor.getText()).toBe('val value = """done""" + run {\n  work()\n}');
+    assert.equal(editor.getText(), 'val value = """done""" + run {\n  work()\n}');
   });
 });

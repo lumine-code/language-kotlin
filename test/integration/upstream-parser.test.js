@@ -1,3 +1,5 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Kotlin multi-dollar interpolation", () => {
   let editor;
 
@@ -13,18 +15,24 @@ describe("Kotlin multi-dollar interpolation", () => {
     editor.setText('val name = "Ada"\nval value = $$"$literal $$name $${name}"\n');
     await editor.languageMode.ready;
     const root = editor.languageMode.tree.rootNode;
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("interpolation_identifier_start")[0].text).toBe("$$");
-    expect(root.descendantsOfType("interpolation_expression_start")[0].text).toBe("$${");
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("interpolation_identifier_start")[0].text, "$$");
+    assert.equal(root.descendantsOfType("interpolation_expression_start")[0].text, "$${");
     for (const needle of ["$$name", "$${name}"]) {
       const index = editor.getText().indexOf(needle);
       const point = editor.getBuffer().positionForCharacterIndex(index);
-      expect(editor.scopeDescriptorForBufferPosition(point).getScopesArray()).toContain(
-        "punctuation.definition.template-expression.begin.kotlin",
+      assert.ok(
+        editor
+          .scopeDescriptorForBufferPosition(point)
+          .getScopesArray()
+          .includes("punctuation.definition.template-expression.begin.kotlin"),
       );
     }
-    expect(editor.scopeDescriptorForBufferPosition([1, 15]).getScopesArray()).not.toContain(
-      "punctuation.definition.template-expression.begin.kotlin",
+    assert.ok(
+      !editor
+        .scopeDescriptorForBufferPosition([1, 15])
+        .getScopesArray()
+        .includes("punctuation.definition.template-expression.begin.kotlin"),
     );
   });
 });
@@ -41,7 +49,7 @@ describe("Kotlin updated parser semantics", () => {
 
   async function parse(source) {
     editor.setText(source);
-    expect(await editor.whenGrammarSettled()).toBe(true);
+    assert.equal(await editor.whenGrammarSettled(), true);
     return editor.languageMode.tree.rootNode;
   }
 
@@ -49,18 +57,19 @@ describe("Kotlin updated parser semantics", () => {
     const root = await parse(
       "context(ctx: Logger)\nfun message() {}\nclass Values {\nval numbers: List<Int> field: MutableList<Int> = mutableListOf()\n}\n",
     );
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("context_receiver").length).toBe(1);
-    expect(root.descendantsOfType("backing_field").length).toBe(1);
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("context_receiver").length, 1);
+    assert.equal(root.descendantsOfType("backing_field").length, 1);
     for (const [row, word] of [
       [0, "context"],
       [3, "field"],
     ]) {
-      expect(
+      assert.ok(
         editor
           .scopeDescriptorForBufferPosition([row, editor.lineTextForBufferRow(row).indexOf(word)])
-          .getScopesArray(),
-      ).toContain("keyword.control.kotlin");
+          .getScopesArray()
+          .includes("keyword.control.kotlin"),
+      );
     }
   });
 
@@ -68,46 +77,47 @@ describe("Kotlin updated parser semantics", () => {
     const root = await parse(
       "fun choose(x: Int) = when (x) {\n1, 2 if x > 0 -> 3\nelse if x == 0 -> 4\nelse -> 5\n}\n",
     );
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("guard_condition").length).toBe(2);
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("guard_condition").length, 2);
   });
 
   it("keeps decorated next-line lambdas attached and soft-keyword calls separate", async () => {
     const root = await parse(
       "fun work() {\nitems.filter()\nlabel@ { true }\nwhere()\ncatch()\nfinally()\n}\n",
     );
-    expect(root.hasError).toBe(false);
+    assert.equal(root.hasError, false);
     const statements = root.descendantsOfType("statements")[0];
-    expect(statements.namedChildren.length).toBe(4);
-    expect(statements.namedChildren[0].text).toContain("label@");
-    expect(statements.namedChildren.slice(1).map((node) => node.text)).toEqual([
-      "where()",
-      "catch()",
-      "finally()",
-    ]);
+    assert.equal(statements.namedChildren.length, 4);
+    assert.ok(statements.namedChildren[0].text.includes("label@"));
+    assert.deepEqual(
+      statements.namedChildren.slice(1).map((node) => node.text),
+      ["where()", "catch()", "finally()"],
+    );
   });
 
   it("preserves NUL in quoted identifiers and nested comments and ends comments at bare CR", async () => {
     const source =
       "val `a\0b` = 1\n/* outer /* inner */ \0 end */\nfun work() {\n// comment\rval next = 2\n}\n";
     const root = await parse(source);
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("simple_identifier").some((node) => node.text === "`a\0b`")).toBe(
+    assert.equal(root.hasError, false);
+    assert.equal(
+      root.descendantsOfType("simple_identifier").some((node) => node.text === "`a\0b`"),
       true,
     );
-    expect(root.descendantsOfType("multiline_comment")[0].text).toBe(
+    assert.equal(
+      root.descendantsOfType("multiline_comment")[0].text,
       "/* outer /* inner */ \0 end */",
     );
-    expect(root.descendantsOfType("property_declaration").length).toBe(2);
+    assert.equal(root.descendantsOfType("property_declaration").length, 2);
   });
 
   it("retains annotations on statements and nullable callable-reference receivers", async () => {
     const root = await parse(
       'val member = String?::length\nfun work() {\n@Suppress("test")\nvalue = next()\n}\n',
     );
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("annotated_expression").length).toBe(1);
-    expect(root.descendantsOfType("callable_reference")[0].text).toBe("String?::length");
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("annotated_expression").length, 1);
+    assert.equal(root.descendantsOfType("callable_reference")[0].text, "String?::length");
   });
 
   it("accepts annotation, parameter, object and literal forms handled by Kotlin's parser", async () => {
@@ -125,20 +135,20 @@ describe("Kotlin updated parser semantics", () => {
     ];
     for (const source of sources) {
       const root = await parse(source);
-      expect(root.hasError).withContext(source).toBe(false);
+      assert.equal(root.hasError, false, source);
     }
   });
 
   it("keeps a dollar prefix above 255 exact instead of interpolating a shorter run", async () => {
     const source = "val text = " + "$".repeat(256) + '"' + "$".repeat(255) + '{value}"';
     const root = await parse(source);
-    expect(root.hasError).toBe(false);
-    expect(root.descendantsOfType("interpolation_expression_start").length).toBe(0);
+    assert.equal(root.hasError, false);
+    assert.equal(root.descendantsOfType("interpolation_expression_start").length, 0);
   });
 
   it("recovers from excessive nested string templates without terminating the parser", async () => {
     const root = await parse("val value = " + '"${'.repeat(513) + "0" + '}"'.repeat(513));
-    expect(root.hasError).toBe(true);
-    expect((await parse("val recovered = 1")).hasError).toBe(false);
+    assert.equal(root.hasError, true);
+    assert.equal((await parse("val recovered = 1")).hasError, false);
   });
 });
