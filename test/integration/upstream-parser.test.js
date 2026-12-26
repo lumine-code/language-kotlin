@@ -3,13 +3,9 @@ const assert = require("node:assert/strict");
 describe("Kotlin multi-dollar interpolation", () => {
   let editor;
 
-  beforeEach(async () => {
-    await lumine.packages.activatePackage("language-kotlin");
-    editor = await lumine.workspace.open();
-    editor.setGrammar(lumine.grammars.grammarForScopeName("source.kotlin"));
+  beforeEach(async (t) => {
+    editor = await globalThis.grammarFixtures.open(t, "language-kotlin", "source.kotlin");
   });
-
-  afterEach(() => editor?.destroy());
 
   it("parses and scopes the interpolation delimiters without marking single dollars", async () => {
     editor.setText('val name = "Ada"\nval value = $$"$literal $$name $${name}"\n');
